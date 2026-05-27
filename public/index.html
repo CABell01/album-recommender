@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Album Recommender</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0c0c14;
+      --surface:   #13131f;
+      --card:      #1a1a2a;
+      --card-hover:#1f1f32;
+      --border:    #272740;
+      --border-hi: #38385a;
+      --accent:    #c5813e;
+      --accent-dim:#8a5a2a;
+      --loved:     #4ade80;
+      --loved-bg:  rgba(74,222,128,.12);
+      --interested:#fbbf24;
+      --interested-bg: rgba(251,191,36,.12);
+      --pass:      #f87171;
+      --pass-bg:   rgba(248,113,113,.12);
+      --text:      #e2e2f0;
+      --muted:     #7878a0;
+      --subtle:    #4a4a6a;
+      --radius:    12px;
+      --shadow:    0 4px 24px rgba(0,0,0,.45);
+    }
+
+    html { font-size: 16px; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+
+    /* ── NAV ── */
+    nav {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(12,12,20,.88);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 0;
+      padding: 0 24px;
+      height: 56px;
+    }
+    .nav-brand {
+      font-size: .78rem;
+      font-weight: 700;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-right: auto;
+    }
+    .nav-brand span { color: var(--muted); font-weight: 400; }
+    .nav-tabs { display: flex; gap: 4px; }
+    .nav-tab {
+      padding: 6px 18px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: .9rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all .15s;
+    }
+    .nav-tab:hover { color: var(--text); background: rgba(255,255,255,.05); }
+    .nav-tab.active { color: var(--text); background: var(--border); }
+    .nav-badge {
+      display: inline-block;
+      background: var(--accent-dim);
+      color: var(--accent);
+      font-size: .72rem;
+      font-weight: 700;
+      border-radius: 10px;
+      padding: 1px 7px;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+
+    /* ── LAYOUT ── */
+    main { max-width: 860px; margin: 0 auto; padding: 32px 20px 80px; }
+    .view { display: none; }
+    .view.active { display: block; }
+
+    /* ── STATS BAR ── */
+    .stats-bar {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 28px;
+      flex-wrap: wrap;
+    }
+    .stat-chip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      font-size: .82rem;
+      color: var(--muted);
+    }
+    .stat-chip .val { font-weight: 700; color: var(--text); }
+    .stat-chip.loved-chip  { border-color: rgba(74,222,128,.3); }
+    .stat-chip.loved-chip .val { color: var(--loved); }
+    .stat-chip.pass-chip   { border-color: rgba(248,113,113,.3); }
+    .stat-chip.pass-chip .val { color: var(--pass); }
+
+    /* ── SECTION HEADER ── */
+    .section-header {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .section-title {
+      font-size: 1.1rem;
+      font-weight: 700;
+      letter-spacing: -.01em;
+      color: var(--text);
+    }
+    .section-sub { font-size: .82rem; color: var(--muted); }
+
+    /* ── ALBUM CARDS ── */
+    .cards { display: flex; flex-direction: column; gap: 14px; }
+
+    .album-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 24px 18px;
+      transition: border-color .15s, transform .15s, box-shadow .15s;
+      position: relative;
+    }
+    .album-card:hover {
+      border-color: var(--border-hi);
+      transform: translateY(-1px);
+      box-shadow: var(--shadow);
+    }
+    .album-card.rated { opacity: .7; }
+    .album-card.rated-loved { border-left: 3px solid var(--loved); }
+    .album-card.rated-interested { border-left: 3px solid var(--interested); }
+    .album-card.rated-pass { border-left: 3px solid var(--pass); }
+
+    .card-header { margin-bottom: 10px; }
+    .album-name {
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -.02em;
+      color: var(--text);
+      line-height: 1.3;
+    }
+    .artist-name {
+      font-size: .97rem;
+      font-weight: 600;
+      color: var(--accent);
+      margin-top: 2px;
+    }
+    .card-meta {
+      display: flex;
+      gap: 12px;
+      margin-top: 6px;
+    }
+    .meta-pill {
+      font-size: .76rem;
+      color: var(--muted);
+      background: rgba(255,255,255,.05);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px 9px;
+      white-space: nowrap;
+    }
+
+    .card-reason {
+      margin-top: 12px;
+      padding: 10px 14px;
+      border-left: 2px solid var(--accent-dim);
+      background: rgba(197,129,62,.06);
+      border-radius: 0 6px 6px 0;
+      font-size: .86rem;
+      color: #b0b0cc;
+      line-height: 1.55;
+      font-style: italic;
+    }
+
+    .card-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 16px;
+    }
+    .rate-btn {
+      flex: 1;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      font-size: .83rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all .15s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .rate-btn:hover { border-color: var(--border-hi); color: var(--text); }
+    .rate-btn.active-loved {
+      background: var(--loved-bg);
+      border-color: var(--loved);
+      color: var(--loved);
+    }
+    .rate-btn.active-interested {
+      background: var(--interested-bg);
+      border-color: var(--interested);
+      color: var(--interested);
+    }
+    .rate-btn.active-pass {
+      background: var(--pass-bg);
+      border-color: var(--pass);
+      color: var(--pass);
+    }
+
+    /* ── GENERATE PANEL ── */
+    .generate-panel {
+      margin-top: 36px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 24px;
+    }
+    .generate-panel label {
+      display: block;
+      font-size: .82rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      margin-bottom: 10px;
+    }
+    .note-input {
+      width: 100%;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: .92rem;
+      font-family: inherit;
+      line-height: 1.55;
+      padding: 12px 14px;
+      resize: vertical;
+      min-height: 76px;
+      transition: border-color .15s;
+      outline: none;
+    }
+    .note-input::placeholder { color: var(--subtle); }
+    .note-input:focus { border-color: var(--accent-dim); }
+    .generate-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 14px;
+    }
+    .gen-btn {
+      padding: 10px 26px;
+      border-radius: 8px;
+      border: none;
+      background: var(--accent);
+      color: #0c0c14;
+      font-size: .92rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity .15s, transform .1s;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .gen-btn:hover { opacity: .88; }
+    .gen-btn:active { transform: scale(.98); }
+    .gen-btn:disabled { opacity: .45; cursor: not-allowed; }
+    .gen-hint {
+      font-size: .8rem;
+      color: var(--subtle);
+    }
+
+    /* ── SPINNER ── */
+    .spinner {
+      width: 16px; height: 16px;
+      border: 2px solid rgba(12,12,20,.3);
+      border-top-color: #0c0c14;
+      border-radius: 50%;
+      animation: spin .6s linear infinite;
+      display: none;
+    }
+    .gen-btn.loading .spinner { display: block; }
+    .gen-btn.loading .btn-label { display: none; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── EMPTY STATE ── */
+    .empty-state {
+      text-align: center;
+      padding: 60px 20px;
+      color: var(--muted);
+    }
+    .empty-icon { font-size: 3rem; margin-bottom: 16px; }
+    .empty-title { font-size: 1.1rem; font-weight: 700; color: var(--text); margin-bottom: 8px; }
+    .empty-body { font-size: .9rem; max-width: 340px; margin: 0 auto; }
+
+    /* ── ERROR TOAST ── */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #2a1a1a;
+      border: 1px solid #5a2020;
+      color: #f87171;
+      padding: 12px 18px;
+      border-radius: 10px;
+      font-size: .88rem;
+      max-width: 360px;
+      box-shadow: var(--shadow);
+      z-index: 200;
+      display: none;
+      animation: slideup .2s ease;
+    }
+    @keyframes slideup { from { opacity:0; transform: translateY(8px); } }
+
+    /* ── LOVED PAGE ── */
+    .loved-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 14px;
+    }
+    .loved-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--loved);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      transition: border-color .15s, transform .15s;
+    }
+    .loved-card:hover {
+      border-color: var(--loved);
+      transform: translateY(-1px);
+    }
+    .loved-album { font-size: 1rem; font-weight: 700; color: var(--text); line-height: 1.3; }
+    .loved-artist { font-size: .88rem; color: var(--accent); font-weight: 600; margin-top: 3px; }
+    .loved-meta { font-size: .76rem; color: var(--muted); margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
+    .loved-reason {
+      font-size: .8rem;
+      color: #8888aa;
+      font-style: italic;
+      margin-top: 10px;
+      line-height: 1.5;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .loved-date { font-size: .72rem; color: var(--subtle); margin-top: 10px; }
+  </style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-brand">Wax &amp; Wire <span>/ album recommender</span></div>
+  <div class="nav-tabs">
+    <button class="nav-tab active" data-view="discover">Discover</button>
+    <button class="nav-tab" data-view="loved">Loved <span class="nav-badge" id="loved-count">0</span></button>
+  </div>
+</nav>
+
+<main>
+  <!-- DISCOVER VIEW -->
+  <div class="view active" id="view-discover">
+    <div class="stats-bar" id="stats-bar"></div>
+
+    <div class="section-header">
+      <div class="section-title" id="batch-title">Current Recommendations</div>
+      <div class="section-sub" id="batch-sub"></div>
+    </div>
+
+    <div class="cards" id="cards-container">
+      <div class="empty-state">
+        <div class="empty-icon">🎵</div>
+        <div class="empty-title">No recommendations yet</div>
+        <div class="empty-body">Click "Generate New Batch" below to get your first 5 personalized album picks.</div>
+      </div>
+    </div>
+
+    <div class="generate-panel">
+      <label for="note-input">Steer this batch (optional)</label>
+      <textarea
+        id="note-input"
+        class="note-input"
+        placeholder="e.g. &quot;More obscure 90s alt-country&quot;, &quot;Something moody and late-night&quot;, &quot;Upbeat road-trip energy&quot;…"
+      ></textarea>
+      <div class="generate-row">
+        <button class="gen-btn" id="gen-btn" onclick="generateBatch()">
+          <span class="btn-label">Generate New Batch</span>
+          <div class="spinner"></div>
+        </button>
+        <div class="gen-hint" id="gen-hint">5 albums tailored to your taste</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LOVED VIEW -->
+  <div class="view" id="view-loved">
+    <div class="section-header">
+      <div class="section-title">Loved Albums</div>
+      <div class="section-sub" id="loved-sub">Everything you've marked as loved</div>
+    </div>
+    <div class="loved-grid" id="loved-grid">
+      <div class="empty-state" style="grid-column:1/-1">
+        <div class="empty-icon">♥</div>
+        <div class="empty-title">No loved albums yet</div>
+        <div class="empty-body">Rate albums on the Discover tab to build your collection.</div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  // ── State ──────────────────────────────────────────────────────────────
+  let currentBatch = [];
+
+  // ── Navigation ─────────────────────────────────────────────────────────
+  document.querySelectorAll('.nav-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById('view-' + tab.dataset.view).classList.add('active');
+      if (tab.dataset.view === 'loved') loadLoved();
+    });
+  });
+
+  // ── Init ───────────────────────────────────────────────────────────────
+  async function init() {
+    await Promise.all([loadCurrentBatch(), loadStats()]);
+  }
+
+  // ── Stats ──────────────────────────────────────────────────────────────
+  async function loadStats() {
+    try {
+      const stats = await api('/api/stats');
+      const bar = document.getElementById('stats-bar');
+      bar.innerHTML = `
+        <div class="stat-chip loved-chip">♥ Loved <span class="val">${stats.loved ?? 0}</span></div>
+        <div class="stat-chip">👍 Interested <span class="val">${stats.interested ?? 0}</span></div>
+        <div class="stat-chip pass-chip">✕ Passed <span class="val">${stats.passed ?? 0}</span></div>
+        ${stats.batches ? `<div class="stat-chip">Batches <span class="val">${stats.batches}</span></div>` : ''}
+      `;
+      document.getElementById('loved-count').textContent = stats.loved ?? 0;
+    } catch (_) {}
+  }
+
+  // ── Current Batch ──────────────────────────────────────────────────────
+  async function loadCurrentBatch() {
+    try {
+      const data = await api('/api/recommendations');
+      currentBatch = data;
+      renderBatch(data);
+    } catch (err) {
+      showToast('Failed to load recommendations: ' + err.message);
+    }
+  }
+
+  function renderBatch(albums) {
+    const container = document.getElementById('cards-container');
+    const batchTitle = document.getElementById('batch-title');
+    const batchSub = document.getElementById('batch-sub');
+
+    if (!albums || albums.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-icon">🎵</div>
+          <div class="empty-title">No recommendations yet</div>
+          <div class="empty-body">Click "Generate New Batch" below to get your first 5 personalized album picks.</div>
+        </div>`;
+      batchSub.textContent = '';
+      return;
+    }
+
+    const ratedCount = albums.filter(a => a.rating).length;
+    batchTitle.textContent = 'Current Batch';
+    batchSub.textContent = ratedCount === albums.length
+      ? 'All rated — generate a new batch anytime'
+      : `${ratedCount} of ${albums.length} rated`;
+
+    container.innerHTML = albums.map(album => cardHTML(album)).join('');
+  }
+
+  function cardHTML(album) {
+    const r = album.rating;
+    const cardClass = r ? `album-card rated rated-${r}` : 'album-card';
+    return `
+      <div class="${cardClass}" id="card-${album.id}">
+        <div class="card-header">
+          <div class="album-name">${esc(album.album_name)}</div>
+          <div class="artist-name">${esc(album.artist)}</div>
+          <div class="card-meta">
+            ${album.year ? `<span class="meta-pill">${album.year}</span>` : ''}
+            ${album.genre ? `<span class="meta-pill">${esc(album.genre)}</span>` : ''}
+          </div>
+        </div>
+        ${album.reason ? `<div class="card-reason">${esc(album.reason)}</div>` : ''}
+        <div class="card-actions">
+          <button class="rate-btn ${r === 'loved' ? 'active-loved' : ''}"
+            onclick="rate(${album.id}, 'loved', this)">
+            ♥ Loved
+          </button>
+          <button class="rate-btn ${r === 'interested' ? 'active-interested' : ''}"
+            onclick="rate(${album.id}, 'interested', this)">
+            👍 Interested
+          </button>
+          <button class="rate-btn ${r === 'pass' ? 'active-pass' : ''}"
+            onclick="rate(${album.id}, 'pass', this)">
+            ✕ Pass
+          </button>
+        </div>
+      </div>`;
+  }
+
+  // ── Rating ─────────────────────────────────────────────────────────────
+  async function rate(id, rating, btn) {
+    // Optimistic update
+    const card = document.getElementById('card-' + id);
+    const btns = card.querySelectorAll('.rate-btn');
+    btns.forEach(b => b.classList.remove('active-loved', 'active-interested', 'active-pass'));
+    btn.classList.add('active-' + rating);
+    card.className = `album-card rated rated-${rating}`;
+
+    // Update local state
+    const album = currentBatch.find(a => a.id === id);
+    if (album) album.rating = rating;
+
+    // Persist
+    try {
+      await api('/api/ratings', { method: 'POST', body: { recommendation_id: id, rating } });
+      const ratedCount = currentBatch.filter(a => a.rating).length;
+      document.getElementById('batch-sub').textContent =
+        ratedCount === currentBatch.length
+          ? 'All rated — generate a new batch anytime'
+          : `${ratedCount} of ${currentBatch.length} rated`;
+      loadStats();
+    } catch (err) {
+      showToast('Failed to save rating: ' + err.message);
+    }
+  }
+
+  // ── Generate ───────────────────────────────────────────────────────────
+  async function generateBatch() {
+    const btn = document.getElementById('gen-btn');
+    const note = document.getElementById('note-input').value.trim();
+    const hint = document.getElementById('gen-hint');
+
+    btn.disabled = true;
+    btn.classList.add('loading');
+    hint.textContent = 'Asking Claude for picks…';
+
+    try {
+      const albums = await api('/api/recommendations/generate', {
+        method: 'POST',
+        body: { note },
+      });
+      currentBatch = albums;
+      renderBatch(albums);
+      document.getElementById('note-input').value = '';
+      hint.textContent = '5 albums tailored to your taste';
+      loadStats();
+    } catch (err) {
+      hint.textContent = '5 albums tailored to your taste';
+      showToast('Generation failed: ' + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.classList.remove('loading');
+    }
+  }
+
+  // ── Loved Page ─────────────────────────────────────────────────────────
+  async function loadLoved() {
+    const grid = document.getElementById('loved-grid');
+    const sub = document.getElementById('loved-sub');
+    try {
+      const albums = await api('/api/loved');
+      document.getElementById('loved-count').textContent = albums.length;
+      if (albums.length === 0) {
+        grid.innerHTML = `
+          <div class="empty-state" style="grid-column:1/-1">
+            <div class="empty-icon">♥</div>
+            <div class="empty-title">No loved albums yet</div>
+            <div class="empty-body">Rate albums on the Discover tab to build your collection.</div>
+          </div>`;
+        sub.textContent = 'Everything you\'ve marked as loved';
+        return;
+      }
+      sub.textContent = `${albums.length} album${albums.length !== 1 ? 's' : ''} in your collection`;
+      grid.innerHTML = albums.map(a => `
+        <div class="loved-card">
+          <div class="loved-album">${esc(a.album_name)}</div>
+          <div class="loved-artist">${esc(a.artist)}</div>
+          <div class="loved-meta">
+            ${a.year ? `<span>${a.year}</span>` : ''}
+            ${a.genre ? `<span>${esc(a.genre)}</span>` : ''}
+          </div>
+          ${a.reason ? `<div class="loved-reason">${esc(a.reason)}</div>` : ''}
+          <div class="loved-date">♥ ${fmtDate(a.rated_at)}</div>
+        </div>`).join('');
+    } catch (err) {
+      showToast('Failed to load loved albums: ' + err.message);
+    }
+  }
+
+  // ── Utilities ──────────────────────────────────────────────────────────
+  async function api(path, opts = {}) {
+    const res = await fetch(path, {
+      method: opts.method || 'GET',
+      headers: opts.body ? { 'Content-Type': 'application/json' } : {},
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  }
+
+  function esc(s) {
+    if (!s) return '';
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function fmtDate(iso) {
+    if (!iso) return '';
+    try {
+      return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    } catch (_) { return iso; }
+  }
+
+  let toastTimer;
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.style.display = 'block';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.style.display = 'none'; }, 6000);
+  }
+
+  // ── Boot ───────────────────────────────────────────────────────────────
+  init();
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+node_modules/
+albums.db
+albums.db-shm
+albums.db-wal
+package-lock.json
